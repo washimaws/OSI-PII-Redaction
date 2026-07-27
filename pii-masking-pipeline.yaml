@@ -1,0 +1,57 @@
+version: "2"
+pii-masking-pipeline:
+  source:
+    s3:
+      notification_type: "sqs"
+      codec:
+        csv:
+          delimiter: ","
+          quote_character: "\""
+          detect_header: true
+      sqs:
+        queue_url: "https://sqs.<region>.amazonaws.com/<account-id>/<queue-name>"
+      compression: "none"
+      aws:
+        region: "<s3-and-sqs-region>"
+        sts_role_arn: "arn:aws:iam::<account-id>:role/<pipeline-role>"
+  processor:
+    - obfuscate:
+        source: "contact_name"
+        action:
+          mask:
+            mask_character: "*"
+            mask_character_length: 5
+    - obfuscate:
+        source: "email"
+        patterns:
+          - "[A-Za-z0-9+_.\\-]+@([\\w\\-]+\\.)+[\\w\\-]{2,4}"
+        action:
+          mask:
+            mask_character: "#"
+            mask_character_length: 6
+    - obfuscate:
+        source: "phone"
+        patterns:
+          - "[0-9+()\\- ]{7,}"
+        action:
+          mask:
+            mask_character: "*"
+            mask_character_length: 8
+    - obfuscate:
+        source: "message"
+        patterns:
+          - "[0-9]{3}-[0-9]{2}-[0-9]{4}"          # SSN
+          - "[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{4}" # Credit Card
+          - "[A-Za-z0-9+_.\\-]+@([\\w\\-]+\\.)+[\\w\\-]{2,4}" # Email
+          - "[0-9+()\\- ]{7,}"                     # Phone
+        action:
+          mask:
+            mask_character: "*"
+            mask_character_length: 8
+  sink:
+    - opensearch:
+        hosts: [" https://practice-domain-nov-02-14-abcdefghijk.us-east-1.es.amazonaws.com "]
+        index: "pii-redacted"
+        aws:
+          sts_role_arn: "arn:aws:iam::111111111111:role/pipeline-role-name"
+          region: "us-east-1"
